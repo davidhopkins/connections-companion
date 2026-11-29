@@ -54,8 +54,10 @@
 </main>
 <script>
 const KEY = 'connections-companion';
+const PROXY = ''; // Cloudflare Worker URL (worker.js); empty = paste only
+const today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD, puzzle changes at local midnight
 const $ = id => document.getElementById(id);
-// state: items (words), cat (colour index 0-3 or null per word), order (display order of word indices), colour (active swatch)
+// state: date, items (words), cat (colour index 0-3 or null per word), order (display order of word indices), colour (active swatch)
 let s = JSON.parse(localStorage.getItem(KEY) || 'null');
 
 // Keep only the words: drop everything up to the "Create four groups" header and from "Mistakes Remaining" on.
@@ -66,6 +68,18 @@ function parse(text) {
   const end = lines.findIndex(l => /^mistakes remaining/i.test(l));
   if (end >= 0) lines = lines.slice(0, end);
   return lines;
+}
+
+const fresh = items => ({ date: today, items, cat: items.map(() => null), order: items.map((_, i) => i), colour: 0 });
+
+// Today's words via the Worker, in the real game's grid order. Any failure falls back to the paste box.
+async function loadToday() {
+  if (!PROXY) return;
+  try {
+    const d = await (await fetch(`${PROXY}/${today}`, { signal: AbortSignal.timeout(5000) })).json();
+    const items = d.categories.flatMap(c => c.cards).sort((a, b) => a.position - b.position).map(c => c.content);
+    if (items.length === 16 && items.every(Boolean)) { s = fresh(items); save(); }
+  } catch {}
 }
 
 function save() { localStorage.setItem(KEY, JSON.stringify(s)); }
@@ -118,7 +132,7 @@ $('start').onclick = () => {
   const items = parse($('paste').value);
   if (!items.length) return;
   if (items.length !== 16 && !confirm(`Found ${items.length} items, expected 16:\n\n${items.join(', ')}\n\nUse them anyway?`)) return;
-  s = { items, cat: items.map(() => null), order: items.map((_, i) => i), colour: 0 };
+  s = fresh(items);
   save(); render();
 };
 $('shuffle').onclick = () => {
@@ -129,7 +143,7 @@ $('sort').onclick = () => { s.order.sort((a, b) => (s.cat[a] ?? 9) - (s.cat[b] ?
 $('clear').onclick = () => { s.cat = s.cat.map(() => null); save(); render(); };
 $('new').onclick = () => { if (confirm('Start a new puzzle?')) { s = null; localStorage.removeItem(KEY); $('paste').value = ''; render(); } };
 
-render();
+(!s || s.date !== today ? loadToday() : Promise.resolve()).then(render);
 </script>
 </body>
 </html>
