@@ -54,7 +54,7 @@
 </main>
 <script>
 const KEY = 'connections-companion';
-const PROXY = ''; // Cloudflare Worker URL (worker.js); empty = paste only
+const PROXY = 'https://connections-proxy.david-hopkins.workers.dev'; // Cloudflare Worker URL (worker.js); empty = paste only
 const today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD, puzzle changes at local midnight
 const $ = id => document.getElementById(id);
 // state: date, items (words), cat (colour index 0-3 or null per word), order (display order of word indices), colour (active swatch)
