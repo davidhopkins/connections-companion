@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Connections Companion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --tile:#efefe6; --dark:#5a594e; --c0:#f9df6d; --c1:#a0c35a; --c2:#b0c4ef; --c3:#ba81c5; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:"Libre Franklin","Franklin Gothic Medium",Arial,sans-serif; background:#fff; color:#000; }
+  main { max-width:620px; margin:0 auto; padding:24px 12px; text-align:center; }
+  h1 { font-weight:400; font-size:1.1rem; margin:8px 0 18px; }
+  textarea { width:100%; height:300px; font:inherit; padding:10px; border:1px solid #999; border-radius:8px; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .tile { aspect-ratio:1.85/1; background:var(--tile); border:0; border-radius:8px; font:inherit; font-weight:800;
+          font-size:clamp(9px,2.6vw,20px); text-transform:uppercase; padding:2px; line-height:1.15;
+          overflow-wrap:break-word; color:#000; cursor:pointer; transition:background .15s; }
+  .c0 { background:var(--c0); } .c1 { background:var(--c1); } .c2 { background:var(--c2); } .c3 { background:var(--c3); }
+  .palette { display:flex; justify-content:center; gap:12px; margin:22px 0 6px; }
+  .swatch { width:56px; height:56px; border-radius:50%; border:3px solid transparent; font:inherit; font-weight:700; font-size:1rem; cursor:pointer; }
+  .swatch.active { border-color:#000; transform:scale(1.08); }
+  .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
+  .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  .pill { font:inherit; font-weight:600; font-size:1rem; padding:12px 20px; border-radius:999px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; }
+  .shake { animation:shake .25s; }
+  @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+</style>
+</head>
+<body>
+<main>
+  <section id="setup" hidden>
+    <h1>Paste the puzzle text</h1>
+    <textarea id="paste" placeholder="In the Connections app: screenshot, select all text, copy, then paste here"></textarea>
+    <div class="buttons"><button class="pill" id="start">Start</button></div>
+  </section>
+
+  <section id="board" hidden>
+    <h1>Pick a colour, then tap tiles</h1>
+    <div class="grid" id="grid"></div>
+    <div class="palette" id="palette"></div>
+    <div class="hint" id="hint"></div>
+    <div class="buttons">
+      <button class="pill" id="shuffle">Shuffle</button>
+      <button class="pill" id="sort">Sort by colour</button>
+      <button class="pill" id="clear">Clear colours</button>
+      <button class="pill" id="new">New puzzle</button>
+    </div>
+  </section>
+</main>
+<script>
+const KEY = 'connections-companion';
+const $ = id => document.getElementById(id);
+// state: items (words), cat (colour index 0-3 or null per word), order (display order of word indices), colour (active swatch)
+let s = JSON.parse(localStorage.getItem(KEY) || 'null');
+
+// Keep only the words: drop everything up to the "Create four groups" header and from "Mistakes Remaining" on.
+function parse(text) {
+  let lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const start = lines.findIndex(l => /create four groups/i.test(l));
+  if (start >= 0) lines = lines.slice(start + 1);
+  const end = lines.findIndex(l => /^mistakes remaining/i.test(l));
+  if (end >= 0) lines = lines.slice(0, end);
+  return lines;
+}
+
+function save() { localStorage.setItem(KEY, JSON.stringify(s)); }
+
+function render() {
+  $('setup').hidden = !!s;
+  $('board').hidden = !s;
+  if (!s) return;
+  $('grid').replaceChildren(...s.order.map(i => {
+    const b = document.createElement('button');
+    b.className = 'tile' + (s.cat[i] === null ? '' : ' c' + s.cat[i]);
+    b.textContent = s.items[i];
+    b.onclick = () => tap(i, b);
+    return b;
+  }));
+  $('palette').replaceChildren(...[0, 1, 2, 3].map(c => {
+    const b = document.createElement('button');
+    b.className = 'swatch c' + c + (s.colour === c ? ' active' : '');
+    b.textContent = s.cat.filter(x => x === c).length;
+    b.setAttribute('aria-label', ['Yellow', 'Green', 'Blue', 'Purple'][c] + ', ' + b.textContent + ' of 4');
+    b.onclick = () => { s.colour = c; save(); render(); };
+    return b;
+  }));
+  $('hint').textContent = s.colour === null ? 'Choose a colour first' : '';
+}
+
+function tap(i, el) {
+  if (s.colour === null) return nudge(el);
+  if (s.cat[i] === s.colour) s.cat[i] = null;                 // tap again to remove
+  else if (s.cat.filter(x => x === s.colour).length >= 4) return nudge(el); // colour full
+  else s.cat[i] = s.colour;                                    // assign or move from another colour
+  save(); render();
+}
+
+function nudge(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+$('start').onclick = () => {
+  const items = parse($('paste').value);
+  if (!items.length) return;
+  if (items.length !== 16 && !confirm(`Found ${items.length} items, expected 16:\n\n${items.join(', ')}\n\nUse them anyway?`)) return;
+  s = { items, cat: items.map(() => null), order: items.map((_, i) => i), colour: 0 };
+  save(); render();
+};
+$('shuffle').onclick = () => {
+  for (let i = s.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.order[i], s.order[j]] = [s.order[j], s.order[i]]; }
+  save(); render();
+};
+$('sort').onclick = () => { s.order.sort((a, b) => (s.cat[a] ?? 9) - (s.cat[b] ?? 9)); save(); render(); };
+$('clear').onclick = () => { s.cat = s.cat.map(() => null); save(); render(); };
+$('new').onclick = () => { if (confirm('Start a new puzzle?')) { s = null; localStorage.removeItem(KEY); $('paste').value = ''; render(); } };
+
+render();
+</script>
+</body>
+</html>
