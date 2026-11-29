@@ -6,21 +6,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Connections Companion</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,700&family=Libre+Franklin:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root { --tile:#efefe6; --dark:#5a594e; --c0:#f9df6d; --c1:#a0c35a; --c2:#b0c4ef; --c3:#ba81c5; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font-family:"Libre Franklin","Franklin Gothic Medium",Arial,sans-serif; background:#fff; color:#000; }
-  main { max-width:620px; margin:0 auto; padding:24px 12px; text-align:center; }
+  main { max-width:620px; margin:0 auto; padding:16px 8px; text-align:center; }
   h1 { font-weight:400; font-size:1.1rem; margin:8px 0 18px; }
   textarea { width:100%; height:300px; font:inherit; padding:10px; border:1px solid #999; border-radius:8px; }
-  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-  .tile { aspect-ratio:1.85/1; background:var(--tile); border:0; border-radius:8px; font:inherit; font-weight:800;
-          font-size:clamp(9px,2.6vw,20px); text-transform:uppercase; padding:2px; line-height:1.15;
-          overflow-wrap:break-word; color:#000; cursor:pointer; transition:background .15s; }
+  .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .tile { aspect-ratio:1; background:var(--tile); border:0; border-radius:8px; font:inherit; font-weight:700;
+          font-family:Archivo,"Libre Franklin",Arial,sans-serif; font-stretch:80%;
+          font-size:clamp(14px,4.6vw,24px); text-transform:uppercase; padding:0 4px; line-height:1.15;
+          color:#000; cursor:pointer; transition:background .15s; }
+  .tile span { display:inline-block; }
   .c0 { background:var(--c0); } .c1 { background:var(--c1); } .c2 { background:var(--c2); } .c3 { background:var(--c3); }
   .palette { display:flex; justify-content:center; gap:12px; margin:22px 0 6px; }
-  .swatch { width:56px; height:56px; border-radius:50%; border:3px solid transparent; font:inherit; font-weight:700; font-size:1rem; cursor:pointer; }
+  .swatch { width:56px; height:56px; border-radius:50%; border:3px solid transparent; font:inherit; font-weight:700; font-size:1.1rem; color:#000; cursor:pointer; }
   .swatch.active { border-color:#000; transform:scale(1.08); }
   .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
   .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
@@ -75,7 +77,7 @@ function render() {
   $('grid').replaceChildren(...s.order.map(i => {
     const b = document.createElement('button');
     b.className = 'tile' + (s.cat[i] === null ? '' : ' c' + s.cat[i]);
-    b.textContent = s.items[i];
+    b.append(Object.assign(document.createElement('span'), { textContent: s.items[i] }));
     b.onclick = () => tap(i, b);
     return b;
   }));
@@ -88,7 +90,19 @@ function render() {
     return b;
   }));
   $('hint').textContent = s.colour === null ? 'Choose a colour first' : '';
+  fit();
 }
+
+// Like the real game: big text by default, shrink only the tiles whose longest word doesn't fit.
+function fit() {
+  document.querySelectorAll('.tile').forEach(b => {
+    b.style.fontSize = '';
+    let f = parseFloat(getComputedStyle(b).fontSize);
+    while (b.firstChild.offsetWidth > b.clientWidth - 8 && f > 8) b.style.fontSize = --f + 'px';
+  });
+}
+addEventListener('resize', fit);
+document.fonts.ready.then(fit);
 
 function tap(i, el) {
   if (s.colour === null) return nudge(el);
