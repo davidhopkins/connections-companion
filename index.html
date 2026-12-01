@@ -217,13 +217,13 @@ $('hints').onclick = async () => {
       ? 'The hint request timed out. Please try again.'
       : error.message || 'Could not load hints. Please try again.';
   } finally {
-    render();
-    // Let the updated board paint before releasing the pressed appearance.
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    // Re-enable immediately after rendering, so a paused animation frame (for
+    // example when Safari backgrounds the tab) cannot leave Hints disabled.
     hintBusy = false;
-    button.disabled = false;
-    button.classList.remove('is-pending');
-    button.setAttribute('aria-busy', 'false');
+    render();
+    // Keep the pressed look through a paint of the updated board. This visual
+    // cleanup is deliberately not awaited and cannot block another retry.
+    requestAnimationFrame(() => requestAnimationFrame(() => button.classList.remove('is-pending')));
   }
 };
 $('shuffle').onclick = () => {
