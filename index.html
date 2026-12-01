@@ -49,7 +49,6 @@
       <button class="pill" id="sort">Sort</button>
       <button class="pill" id="clear">Clear</button>
       <button class="pill" id="hints">Hints</button>
-      <button class="pill" id="new">New</button>
     </div>
   </section>
 </main>
@@ -207,7 +206,6 @@ $('shuffle').onclick = () => {
 };
 $('sort').onclick = () => { s.order.sort((a, b) => (s.cat[a] ?? 9) - (s.cat[b] ?? 9)); save(); render(); };
 $('clear').onclick = () => { s.cat = s.cat.map(() => null); save(); render(); };
-$('new').onclick = () => { if (confirm('Start a new puzzle?')) { s = null; hintMessage = ''; localStorage.removeItem(KEY); $('paste').value = ''; render(); } };
 
 (!s || s.date !== today ? loadToday() : Promise.resolve()).then(render);
 </script>
