@@ -196,7 +196,7 @@ $('hints').onclick = async () => {
     save();
     hintMessage = cleared
       ? `Hints marked. Cleared ${cleared} conflicting colour mark${cleared === 1 ? '' : 's'} to make room.`
-      : 'One correct answer marked in each colour.';
+      : '';
   } catch (error) {
     if (s === board) hintMessage = error.name === 'TimeoutError'
       ? 'The hint request timed out. Please try again.'
