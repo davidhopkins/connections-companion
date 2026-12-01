@@ -46,7 +46,7 @@
     <div class="palette" id="palette"></div>
     <div class="hint" id="hint" aria-live="polite"></div>
     <div class="buttons">
-      <button class="pill" id="hints">Reveal one per category</button>
+      <button class="pill" id="hints">Reveal hints</button>
       <button class="pill" id="shuffle">Shuffle</button>
       <button class="pill" id="sort">Sort by colour</button>
       <button class="pill" id="clear">Clear colours</button>
@@ -109,7 +109,7 @@ function render() {
   }));
   $('hint').textContent = hintMessage || (s.colour === null ? 'Choose a colour first' : '');
   $('hints').disabled = hintBusy;
-  $('hints').textContent = hintBusy ? 'Loading hints…' : 'Reveal one per category';
+  $('hints').textContent = hintBusy ? 'Loading hints…' : 'Reveal hints';
   fit();
 }
 
