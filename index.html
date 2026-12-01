@@ -25,6 +25,7 @@
   .swatch { width:56px; height:56px; border-radius:50%; border:3px solid transparent; font:inherit; font-weight:700; font-size:1.1rem; color:#000; cursor:pointer; }
   .swatch.active { border-color:#000; transform:scale(1.08); }
   .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
+  .pill:disabled { opacity:.55; cursor:wait; }
   .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
   .pill { font:inherit; font-weight:600; font-size:1rem; padding:12px 20px; border-radius:999px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; }
   .shake { animation:shake .25s; }
@@ -43,8 +44,9 @@
     <h1>Pick a colour, then tap tiles</h1>
     <div class="grid" id="grid"></div>
     <div class="palette" id="palette"></div>
-    <div class="hint" id="hint"></div>
+    <div class="hint" id="hint" aria-live="polite"></div>
     <div class="buttons">
+      <button class="pill" id="hints">Reveal one per category</button>
       <button class="pill" id="shuffle">Shuffle</button>
       <button class="pill" id="sort">Sort by colour</button>
       <button class="pill" id="clear">Clear colours</button>
@@ -59,6 +61,8 @@ const today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD, puzzl
 const $ = id => document.getElementById(id);
 // state: date, items (words), cat (colour index 0-3 or null per word), order (display order of word indices), colour (active swatch)
 let s = JSON.parse(localStorage.getItem(KEY) || 'null');
+let hintBusy = false;
+let hintMessage = '';
 
 // Keep only the words: drop everything up to the "Create four groups" header and from "Mistakes Remaining" on.
 function parse(text) {
@@ -78,7 +82,7 @@ async function loadToday() {
   try {
     const d = await (await fetch(`${PROXY}/${today}`, { signal: AbortSignal.timeout(5000) })).json();
     const items = d.categories.flatMap(c => c.cards).sort((a, b) => a.position - b.position).map(c => c.content);
-    if (items.length === 16 && items.every(Boolean)) { s = fresh(items); save(); }
+    if (items.length === 16 && items.every(Boolean)) { s = fresh(items); hintMessage = ''; save(); }
   } catch {}
 }
 
@@ -103,7 +107,9 @@ function render() {
     b.onclick = () => { s.colour = c; save(); render(); };
     return b;
   }));
-  $('hint').textContent = s.colour === null ? 'Choose a colour first' : '';
+  $('hint').textContent = hintMessage || (s.colour === null ? 'Choose a colour first' : '');
+  $('hints').disabled = hintBusy;
+  $('hints').textContent = hintBusy ? 'Loading hints…' : 'Reveal one per category';
   fit();
 }
 
@@ -133,7 +139,72 @@ $('start').onclick = () => {
   if (!items.length) return;
   if (items.length !== 16 && !confirm(`Found ${items.length} items, expected 16:\n\n${items.join(', ')}\n\nUse them anyway?`)) return;
   s = fresh(items);
+  hintMessage = '';
   save(); render();
+};
+$('hints').onclick = async () => {
+  if (!s || hintBusy) return;
+  if (!PROXY) {
+    hintMessage = 'Hints are unavailable until the Worker endpoint is configured.';
+    render();
+    return;
+  }
+  const board = s;
+  hintBusy = true;
+  hintMessage = 'Loading hints…';
+  render();
+
+  try {
+    const response = await fetch(`${PROXY}/hints/${encodeURIComponent(board.date)}`, {
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load hints.');
+    if (s !== board) return; // The player started another puzzle while the request was in flight.
+    if (data.date !== board.date || !Array.isArray(data.answers) || data.answers.length !== 4) {
+      throw new Error('The hint service returned unexpected data.');
+    }
+
+    const targets = data.answers.map(answer => {
+      const colour = ['yellow', 'green', 'blue', 'purple'].indexOf(answer.color);
+      const item = board.items.findIndex(word => word.trim().toLocaleUpperCase() === answer.answer?.trim().toLocaleUpperCase());
+      if (colour < 0 || item < 0) throw new Error('Hints do not match this board. Check that the puzzle date is correct.');
+      return { colour, item };
+    });
+    if (new Set(targets.map(target => target.colour)).size !== 4 ||
+        new Set(targets.map(target => target.item)).size !== 4) {
+      throw new Error('The hint service returned duplicate answers.');
+    }
+
+    const hintedItems = new Set(targets.map(target => target.item));
+    for (const { colour, item } of targets) board.cat[item] = colour;
+
+    // Keep the board's four-per-colour limit, removing only non-hint marks if needed.
+    let cleared = 0;
+    for (let colour = 0; colour < 4; colour++) {
+      let excess = board.cat.filter(value => value === colour).length - 4;
+      for (const item of board.order) {
+        if (excess <= 0) break;
+        if (board.cat[item] === colour && !hintedItems.has(item)) {
+          board.cat[item] = null;
+          excess--;
+          cleared++;
+        }
+      }
+    }
+
+    save();
+    hintMessage = cleared
+      ? `Hints marked. Cleared ${cleared} conflicting colour mark${cleared === 1 ? '' : 's'} to make room.`
+      : 'One correct answer marked in each colour.';
+  } catch (error) {
+    if (s === board) hintMessage = error.name === 'TimeoutError'
+      ? 'The hint request timed out. Please try again.'
+      : error.message || 'Could not load hints. Please try again.';
+  } finally {
+    hintBusy = false;
+    render();
+  }
 };
 $('shuffle').onclick = () => {
   for (let i = s.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.order[i], s.order[j]] = [s.order[j], s.order[i]]; }
@@ -141,7 +212,7 @@ $('shuffle').onclick = () => {
 };
 $('sort').onclick = () => { s.order.sort((a, b) => (s.cat[a] ?? 9) - (s.cat[b] ?? 9)); save(); render(); };
 $('clear').onclick = () => { s.cat = s.cat.map(() => null); save(); render(); };
-$('new').onclick = () => { if (confirm('Start a new puzzle?')) { s = null; localStorage.removeItem(KEY); $('paste').value = ''; render(); } };
+$('new').onclick = () => { if (confirm('Start a new puzzle?')) { s = null; hintMessage = ''; localStorage.removeItem(KEY); $('paste').value = ''; render(); } };
 
 (!s || s.date !== today ? loadToday() : Promise.resolve()).then(render);
 </script>
