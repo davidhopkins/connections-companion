@@ -150,8 +150,6 @@ $('hints').onclick = async () => {
   }
   const board = s;
   hintBusy = true;
-  hintMessage = 'Loading hints…';
-  render();
 
   try {
     const response = await fetch(`${PROXY}/hints/${encodeURIComponent(board.date)}`, {
