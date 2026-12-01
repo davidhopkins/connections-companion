@@ -27,6 +27,7 @@
   .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
   .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
   .pill { font:inherit; font-weight:600; font-size:1rem; padding:12px 20px; border-radius:999px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; transition:transform .12s ease, background-color .12s ease; }
+  .pill.is-pending { transform:scale(.96); background:#f2f2f2; }
   .pill.press-feedback { animation:press-feedback .22s ease-out; }
   @keyframes press-feedback { 35%{transform:scale(.96);background:#f2f2f2} }
   @media (prefers-reduced-motion:reduce) { .pill.press-feedback { animation:none; } }
@@ -110,6 +111,7 @@ function render() {
   }));
   $('hint').textContent = hintMessage || (s.colour === null ? 'Choose a colour first' : '');
   $('hints').disabled = hintBusy;
+  $('hints').setAttribute('aria-busy', String(hintBusy));
   $('hints').textContent = 'Hints';
   fit();
 }
@@ -139,7 +141,7 @@ function nudge(el) { el.classList.remove('shake'); void el.offsetWidth; el.class
 // may not paint when the button's action immediately updates the board.
 document.querySelectorAll('.buttons').forEach(row => row.addEventListener('click', event => {
   const button = event.target.closest('.pill');
-  if (!button) return;
+  if (!button || button.id === 'hints') return;
   button.classList.remove('press-feedback');
   void button.offsetWidth;
   button.classList.add('press-feedback');
@@ -161,7 +163,13 @@ $('hints').onclick = async () => {
     return;
   }
   const board = s;
+  const button = $('hints');
   hintBusy = true;
+  button.classList.add('is-pending');
+  button.setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  void button.offsetWidth;
+  await new Promise(resolve => requestAnimationFrame(resolve));
 
   try {
     const response = await fetch(`${PROXY}/hints/${encodeURIComponent(board.date)}`, {
@@ -209,8 +217,13 @@ $('hints').onclick = async () => {
       ? 'The hint request timed out. Please try again.'
       : error.message || 'Could not load hints. Please try again.';
   } finally {
-    hintBusy = false;
     render();
+    // Let the updated board paint before releasing the pressed appearance.
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    hintBusy = false;
+    button.disabled = false;
+    button.classList.remove('is-pending');
+    button.setAttribute('aria-busy', 'false');
   }
 };
 $('shuffle').onclick = () => {
