@@ -34,24 +34,38 @@ async function fetchPuzzle(date) {
   return puzzle;
 }
 
-async function companionUrl() {
-  const r = await fetch('https://www.nytimes.com/games/connections', {
-    cf: { cacheTtl: 900 },
-  });
-  if (!r.ok) throw new Error(`Connections page returned ${r.status}`);
-  const page = await r.text();
+function companionUrl(date) {
+  // The live game constructs this link in client-side JavaScript, so it is not
+  // present in the static HTML a Worker fetches. Mirror its date/number scheme.
+  const puzzleDate = new Date(`${date}T00:00:00Z`);
+  const launchDate = Date.UTC(2023, 5, 12);
+  const puzzleTime = Date.UTC(
+    puzzleDate.getUTCFullYear(),
+    puzzleDate.getUTCMonth(),
+    puzzleDate.getUTCDate(),
+  );
+  const puzzleNumber = Math.round((puzzleTime - launchDate) / 86400000) + 1;
 
-  for (const match of page.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-    const label = match[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!/Connections Companions/i.test(label)) continue;
-
-    const url = new URL(match[1].replace(/&amp;/g, '&'), 'https://www.nytimes.com');
-    if (url.protocol !== 'https:' || url.hostname !== 'www.nytimes.com') {
-      throw new Error('Unexpected companion link host');
-    }
-    return url.href;
+  if (date < '2023-06-12') {
+    throw new Error('NYT has no Connections companion article for this date');
   }
-  throw new Error('Could not find the Connections Companions link');
+  if (puzzleNumber < 1) throw new Error('No Connections companion article for this date');
+
+  // NYT's URL helper uses same-day URLs through May 22, 2024, then returns to
+  // previous-day URLs. Dec 2, 2024 is a one-day exception. May 22 is unnumbered.
+  const sameDay = date <= '2024-05-22' || date === '2024-12-02';
+  const articleTime = puzzleTime + (sameDay ? 0 : -86400000);
+  const numberedArticle = date !== '2024-05-22';
+  // The Oct 16, 2023 puzzle has no companion page.
+  if (articleTime === Date.UTC(2023, 9, 16)) {
+    throw new Error('NYT has no Connections companion article for this date');
+  }
+  const articleDate = new Date(articleTime);
+  const year = articleDate.getUTCFullYear();
+  const month = String(articleDate.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(articleDate.getUTCDate()).padStart(2, '0');
+  const suffix = numberedArticle ? `-${puzzleNumber}` : '';
+  return `https://www.nytimes.com/${year}/${month}/${day}/crosswords/connections-companion${suffix}.html`;
 }
 
 function parseHints(html, puzzle) {
@@ -90,7 +104,8 @@ function parseHints(html, puzzle) {
 }
 
 async function getHints(date) {
-  const [puzzle, articleUrl] = await Promise.all([fetchPuzzle(date), companionUrl()]);
+  const articleUrl = companionUrl(date);
+  const puzzle = await fetchPuzzle(date);
   const r = await fetch(articleUrl, { cf: { cacheTtl: 900 } });
   if (!r.ok) throw new Error(`Companion article returned ${r.status}`);
   const answers = parseHints(await r.text(), puzzle);
