@@ -25,7 +25,6 @@
   .swatch { width:56px; height:56px; border-radius:50%; border:3px solid transparent; font:inherit; font-weight:700; font-size:1.1rem; color:#000; cursor:pointer; }
   .swatch.active { border-color:#000; transform:scale(1.08); }
   .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
-  .pill:disabled { opacity:.55; cursor:wait; }
   .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
   .pill { font:inherit; font-weight:600; font-size:1rem; padding:12px 20px; border-radius:999px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; }
   .shake { animation:shake .25s; }
@@ -109,7 +108,7 @@ function render() {
   }));
   $('hint').textContent = hintMessage || (s.colour === null ? 'Choose a colour first' : '');
   $('hints').disabled = hintBusy;
-  $('hints').textContent = hintBusy ? 'Loading hints…' : 'Hints';
+  $('hints').textContent = 'Hints';
   fit();
 }
 
@@ -194,9 +193,7 @@ $('hints').onclick = async () => {
     }
 
     save();
-    hintMessage = cleared
-      ? `Hints marked. Cleared ${cleared} conflicting colour mark${cleared === 1 ? '' : 's'} to make room.`
-      : '';
+    hintMessage = '';
   } catch (error) {
     if (s === board) hintMessage = error.name === 'TimeoutError'
       ? 'The hint request timed out. Please try again.'
