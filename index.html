@@ -27,8 +27,9 @@
   .hint { color:var(--dark); font-size:.9rem; min-height:1.2em; }
   .buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
   .pill { font:inherit; font-weight:600; font-size:1rem; padding:12px 20px; border-radius:999px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; transition:transform .12s ease, background-color .12s ease; }
-  .pill:active { transform:scale(.96); background:#f2f2f2; }
-  @media (prefers-reduced-motion:reduce) { .pill { transition:none; } }
+  .pill.press-feedback { animation:press-feedback .22s ease-out; }
+  @keyframes press-feedback { 35%{transform:scale(.96);background:#f2f2f2} }
+  @media (prefers-reduced-motion:reduce) { .pill.press-feedback { animation:none; } }
   .shake { animation:shake .25s; }
   @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
 </style>
@@ -133,6 +134,16 @@ function tap(i, el) {
 }
 
 function nudge(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+// Animate after activation rather than relying on :active, which mobile Safari
+// may not paint when the button's action immediately updates the board.
+document.querySelectorAll('.buttons').forEach(row => row.addEventListener('click', event => {
+  const button = event.target.closest('.pill');
+  if (!button) return;
+  button.classList.remove('press-feedback');
+  void button.offsetWidth;
+  button.classList.add('press-feedback');
+}));
 
 $('start').onclick = () => {
   const items = parse($('paste').value);
