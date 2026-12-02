@@ -31,6 +31,10 @@
   .pill.press-feedback { animation:press-feedback .22s ease-out; }
   @keyframes press-feedback { 35%{transform:scale(.96);background:#f2f2f2} }
   @media (prefers-reduced-motion:reduce) { .pill.press-feedback { animation:none; } }
+  dialog { width:min(90vw,420px); border:1px solid #999; border-radius:14px; padding:24px; color:#000; text-align:center; }
+  dialog::backdrop { background:rgb(0 0 0 / .45); }
+  dialog p { line-height:1.5; }
+  .dialog-buttons { display:flex; justify-content:center; gap:10px; margin-top:22px; }
   .shake { animation:shake .25s; }
   @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
 </style>
@@ -56,6 +60,14 @@
     </div>
   </section>
 </main>
+<dialog id="hintConfirm" aria-labelledby="hintConfirmTitle" aria-describedby="hintConfirmDescription">
+  <h2 id="hintConfirmTitle">Take a hint?</h2>
+  <p id="hintConfirmDescription">Revealing hints marks one correct answer in each category on your board.</p>
+  <div class="dialog-buttons">
+    <button class="pill" id="keepSolving" type="button">Keep solving</button>
+    <button class="pill" id="revealHints" type="button">Reveal hints</button>
+  </div>
+</dialog>
 <script>
 const KEY = 'connections-companion';
 const PROXY = 'https://connections-proxy.david-hopkins.workers.dev'; // Cloudflare Worker URL (worker.js); empty = paste only
@@ -137,6 +149,26 @@ function tap(i, el) {
 
 function nudge(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
+function confirmHints() {
+  const dialog = $('hintConfirm');
+  return new Promise(resolve => {
+    const finish = answer => {
+      dialog.close();
+      $('keepSolving').removeEventListener('click', keepSolving);
+      $('revealHints').removeEventListener('click', revealHints);
+      dialog.removeEventListener('cancel', cancel);
+      resolve(answer);
+    };
+    const keepSolving = () => finish(false);
+    const revealHints = () => finish(true);
+    const cancel = event => { event.preventDefault(); finish(false); };
+    $('keepSolving').addEventListener('click', keepSolving);
+    $('revealHints').addEventListener('click', revealHints);
+    dialog.addEventListener('cancel', cancel);
+    dialog.showModal();
+  });
+}
+
 // Animate after activation rather than relying on :active, which mobile Safari
 // may not paint when the button's action immediately updates the board.
 document.querySelectorAll('.buttons').forEach(row => row.addEventListener('click', event => {
@@ -157,6 +189,7 @@ $('start').onclick = () => {
 };
 $('hints').onclick = async () => {
   if (!s || hintBusy) return;
+  if (!await confirmHints()) return;
   if (!PROXY) {
     hintMessage = 'Hints are unavailable until the Worker endpoint is configured.';
     render();
